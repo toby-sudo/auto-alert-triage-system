@@ -1,0 +1,35 @@
+
+{
+  "alerts": [
+    {
+      "alert_id": "ALT-001",
+      "timestamp": "2026-11-19T09:15:00Z",
+      "source": "Microsoft Entra ID",
+      "event_type": "failed_login",
+      "source_ip": "185.220.101.45",
+      "username": "admin@example.com",
+      "severity": "high",
+      "description": "Multiple failed login attempts detected"
+    },
+    {
+      "alert_id": "ALT-002",
+      "timestamp": "2026-11-19T09:18:00Z",
+      "source": "Microsoft Entra ID",
+      "event_type": "successful_login",
+      "source_ip": "185.220.101.45",
+      "username": "admin@example.com",
+      "severity": "critical",
+      "description": "Successful login following multiple failures"
+    },
+    {
+      "alert_id": "ALT-003",
+      "timestamp": "2026-11-19T10:30:00Z",
+      "source": "Windows Defender",
+      "event_type": "malware_detected",
+      "source_ip": "10.0.0.25",
+      "username": "employee@example.com",
+      "severity": "medium",
+      "description": "Potential malware detected on endpoint"
+    }
+  ]
+}

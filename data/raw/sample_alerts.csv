@@ -1,0 +1,4 @@
+alert_id,timestamp,source,event_type,source_ip,username,severity,description
+ALT-004,2026-11-19T11:00:00Z,Microsoft Entra ID,failed_login,192.168.1.10,user1@example.com,high,Repeated failed login attempts
+ALT-005,2026-11-19T11:10:00Z,Windows Defender,malware_detected,10.0.0.30,user2@example.com,critical,Suspicious executable detected
+ALT-006,2026-11-19T11:20:00Z,Firewall,blocked_connection,203.0.113.50,,low,Outbound connection blocked
