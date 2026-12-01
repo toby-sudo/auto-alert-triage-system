@@ -25,12 +25,13 @@ client = MongoClient(
 )
 
 database = client[MONGODB_DATABASE]
+
 # MongoDB collections
 events_collection = database["events"]
 alerts_collection = database["alerts"]
 incidents_collection = database["incidents"]
 ml_findings_collection = database["ml_findings"]
-
+investigations_collection = database["investigations"]
 
 
 def test_connection() -> bool:

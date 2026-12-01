@@ -6,6 +6,7 @@ from src.ingestion.api import (
     app,
     event_store,
     incident_store,
+    investigation_store,
     ml_finding_store,
 )
 
@@ -17,6 +18,7 @@ def clear_event_store():
     event_store.clear()
     alert_store.clear()
     incident_store.clear()
+    investigation_store.clear()
     ml_finding_store.clear()
 
     yield
@@ -24,6 +26,8 @@ def clear_event_store():
     event_store.clear()
     alert_store.clear()
     incident_store.clear()
+    investigation_store.clear()
+    ml_finding_store.clear()
 
 
 def create_test_event():
@@ -131,6 +135,26 @@ def test_brute_force_alert_generated_through_api():
     assert alert["alert_type"] == "brute_force"
     assert alert["username"] == "admin@example.com"
     assert alert["source_ip"] == "198.51.100.10"
+        # Verify that an investigation was automatically generated.
+    assert len(investigation_store) == 1
+
+    investigation = investigation_store[0]
+
+    assert investigation["alert_type"] == "brute_force"
+    assert investigation["generated_by"] == (
+        "rule_based_investigation_engine"
+    )
+    assert investigation["analyst_review_required"] is True
+
+    # Verify that the investigation is available through the API.
+    response = client.get("/api/v1/investigations")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total_investigations"] == 1
+    assert data["investigations"][0]["alert_type"] == "brute_force"
 
 
 

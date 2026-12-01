@@ -1,3 +1,4 @@
+
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -7,6 +8,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.ai_engine.investigation_ai import generate_ai_investigation
 from src.correlation.alert_correlation import correlate_alerts
 from src.correlation.mitre_mapping import map_alert_to_mitre
 from src.detection.brute_force_detector import detect_brute_force
@@ -15,6 +17,7 @@ from src.detection.network_anomaly_detection import detect_network_anomalies
 from src.detection.password_spray_detection import detect_password_spray
 from src.detection.process_anomaly_detection import detect_process_anomalies
 from src.detection.suspicious_login_detection import detect_suspicious_login
+from src.investigation.engine import generate_investigation
 from src.ml_engine.anomaly_detector import detect_anomalies
 from src.normalization.normalizer import normalize_event
 
@@ -47,6 +50,7 @@ event_store: list[dict] = []
 alert_store: list[dict] = []
 incident_store: list[dict] = []
 ml_finding_store: list[dict] = []
+investigation_store: list[dict] = []
 
 
 def initialize_storage() -> None:
@@ -59,6 +63,7 @@ def initialize_storage() -> None:
         get_all_alerts,
         get_all_events,
         get_all_incidents,
+        get_all_investigations,
         get_all_ml_findings,
         initialize_database,
     )
@@ -69,9 +74,7 @@ def initialize_storage() -> None:
     alert_store.extend(get_all_alerts())
     incident_store.extend(get_all_incidents())
     ml_finding_store.extend(get_all_ml_findings())
-
-
-
+    investigation_store.extend(get_all_investigations())
 
 
 def persist_event(event: dict) -> None:
@@ -102,6 +105,13 @@ def persist_ml_finding(finding: dict) -> None:
         save_ml_finding(finding)
 
 
+def persist_investigation(investigation: dict) -> None:
+    if STORAGE_BACKEND == "mongodb":
+        from src.database.repository import save_investigation
+
+        save_investigation(investigation)
+
+
 def run_ml_analysis() -> list[dict]:
     findings = detect_anomalies(event_store)
     new_findings = []
@@ -124,10 +134,16 @@ def store_alert(
     alert: dict,
     generated_alerts: list[dict],
 ) -> None:
+    """Store an alert and generate its investigation."""
+
     mapped_alert = map_alert_to_mitre(alert)
+    investigation = generate_investigation(mapped_alert)
 
     persist_alert(mapped_alert)
+    persist_investigation(investigation)
+
     alert_store.append(mapped_alert)
+    investigation_store.append(investigation)
     generated_alerts.append(mapped_alert)
 
     # Recalculate incidents whenever a new alert is stored.
@@ -330,6 +346,73 @@ def get_ml_findings():
     return {
         "total_ml_findings": len(ml_finding_store),
         "ml_findings": ml_finding_store,
+    }
+
+
+@app.get("/api/v1/investigations")
+def get_investigations():
+    return {
+        "total_investigations": len(investigation_store),
+        "investigations": investigation_store,
+    }
+
+@app.post("/api/v1/investigations/{alert_id}/ai")
+async def trigger_ai_investigation(alert_id: str):
+    """Generate AI-assisted analysis for an existing SOC alert."""
+
+    alert = next(
+        (
+            item
+            for item in alert_store
+            if item.get("alert_id") == alert_id
+        ),
+        None,
+    )
+
+    if alert is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Alert not found",
+        )
+
+    investigation_index = next(
+        (
+            index
+            for index, item in enumerate(investigation_store)
+            if item.get("alert_id") == alert_id
+        ),
+        None,
+    )
+
+    if investigation_index is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Investigation not found for this alert",
+        )
+
+    existing_investigation = investigation_store[investigation_index]
+
+    ai_investigation = await generate_ai_investigation(
+        alert,
+        existing_investigation,
+    )
+
+    investigation_store[investigation_index] = ai_investigation
+
+    if STORAGE_BACKEND == "mongodb":
+        from src.database.repository import update_investigation
+
+        updated = update_investigation(ai_investigation)
+
+        if not updated:
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to update investigation in MongoDB",
+            )
+
+    return {
+        "message": "AI investigation completed",
+        "investigation": ai_investigation,
     }
 
 
