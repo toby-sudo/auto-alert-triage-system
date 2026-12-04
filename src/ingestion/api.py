@@ -356,6 +356,7 @@ def get_investigations():
         "investigations": investigation_store,
     }
 
+
 @app.post("/api/v1/investigations/{alert_id}/ai")
 async def trigger_ai_investigation(alert_id: str):
     """Generate AI-assisted analysis for an existing SOC alert."""
@@ -385,20 +386,27 @@ async def trigger_ai_investigation(alert_id: str):
     )
 
     if investigation_index is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Investigation not found for this alert",
-        )
+        # Create the initial rule-based investigation.
+        rule_based_investigation = generate_investigation(alert)
+
+        # Persist it and add it to the in-memory store.
+        persist_investigation(rule_based_investigation)
+        investigation_store.append(rule_based_investigation)
+
+        investigation_index = len(investigation_store) - 1
 
     existing_investigation = investigation_store[investigation_index]
 
+    # Generate AI analysis using the alert and rule-based evidence.
     ai_investigation = await generate_ai_investigation(
         alert,
         existing_investigation,
     )
 
+    # Update the in-memory investigation.
     investigation_store[investigation_index] = ai_investigation
 
+    # Update the same investigation in MongoDB.
     if STORAGE_BACKEND == "mongodb":
         from src.database.repository import update_investigation
 

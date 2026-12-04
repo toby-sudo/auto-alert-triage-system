@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.ai_engine.ollama_client import ollama_client
+from src.ai_engine.rag import retrieve_relevant_knowledge
 
 logger = logging.getLogger(__name__)
 
@@ -14,16 +15,20 @@ You are an experienced cybersecurity SOC investigation assistant.
 Analyze the supplied security alert and rule-based investigation.
 
 Core requirements:
-1. Use only the evidence supplied in the prompt.
+1. Use only the supplied alert and investigation as evidence.
 2. Never invent users, IP addresses, timestamps, events or evidence.
 3. Never claim that an attack or account compromise is confirmed.
 4. Distinguish observed facts from possible explanations.
 5. Use the rule-based investigation as the authoritative source
    for detected activity.
-6. Recommend practical investigation steps for a SOC analyst.
-7. Explicitly mention evidence gaps and investigation limitations.
-8. Do not recommend destructive actions without analyst validation.
-9. Return only valid JSON without Markdown code fences.
+6. Use retrieved security knowledge only as reference material
+   for interpreting behavior and recommending investigation steps.
+7. Never present retrieved reference material as proof that an
+   event occurred in this investigation.
+8. Recommend practical investigation steps for a SOC analyst.
+9. Explicitly mention evidence gaps and investigation limitations.
+10. Do not recommend destructive actions without analyst validation.
+11. Return only valid JSON without Markdown code fences.
 
 Brute-force investigation requirements:
 When the alert type is brute_force:
@@ -115,10 +120,10 @@ async def generate_ai_investigation(
     rule_based_investigation: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Enrich a rule-based investigation using local Ollama AI.
+    Enrich a rule-based investigation using RAG and local Ollama AI.
 
-    The rule-based investigation remains the source of observed evidence.
-    AI output is advisory and requires analyst review.
+    Alert evidence remains authoritative. Retrieved knowledge is
+    reference material and requires analyst review.
     """
 
     if not isinstance(alert, dict):
@@ -129,14 +134,53 @@ async def generate_ai_investigation(
             "Rule-based investigation must be a dictionary."
         )
 
+    rag_results: list[dict[str, Any]] = []
+    rag_status = "unavailable"
+
+    retrieval_query = (
+        f"Alert type: {alert.get('alert_type', '')}\n"
+        f"Alert description: {alert.get('description', '')}\n"
+        f"Rule-based assessment: "
+        f"{rule_based_investigation.get('assessment', '')}\n"
+        f"Alert evidence: {json.dumps(alert, default=str)}"
+    )
+
+    try:
+        rag_results = retrieve_relevant_knowledge(
+            retrieval_query,
+            n_results=3,
+        )
+        rag_status = "retrieved" if rag_results else "empty"
+
+    except (RuntimeError, ValueError, OSError) as exc:
+        logger.warning(
+            "RAG retrieval unavailable; continuing without knowledge "
+            "retrieval: %s",
+            exc,
+        )
+
+    rag_context = [
+        {
+            "source": item["source"],
+            "category": item["category"],
+            "content": item["content"],
+        }
+        for item in rag_results
+    ]
+
     prompt_data = {
         "alert": alert,
         "rule_based_investigation": rule_based_investigation,
+        "retrieved_reference_knowledge": rag_context,
     }
 
     prompt = (
-        "Investigate the following SOC alert using only the supplied data.\n"
-        "Read the alert description and rule-based assessment carefully.\n"
+        "Investigate the following SOC alert using the supplied data.\n"
+        "The alert and rule-based investigation are the authoritative "
+        "sources of observed evidence.\n"
+        "Retrieved reference knowledge is background guidance only. "
+        "Do not describe reference material as an observed event or "
+        "as proof of compromise.\n"
         "For brute-force alerts, explicitly explain whether the supplied "
         "detection describes failed login attempts followed by a successful "
         "login. Include that sequence in the assessment and summary when "
@@ -161,6 +205,8 @@ async def generate_ai_investigation(
             "ai_model": response["model"],
             "ai_generated_at": datetime.now(UTC).isoformat(),
             "generated_by": "ollama_ai_investigation_engine",
+            "rag_status": rag_status,
+            "rag_context": rag_context,
             "analyst_review_required": True,
         }
 
@@ -181,5 +227,7 @@ async def generate_ai_investigation(
             "ai_status": "fallback",
             "ai_error": str(exc),
             "generated_by": "rule_based_investigation_engine",
+            "rag_status": rag_status,
+            "rag_context": rag_context,
             "analyst_review_required": True,
         }

@@ -32,3 +32,6 @@ chroma_db/
 # Generated data
 data/processed/*
 !data/processed/.gitkeep
+
+# Local ChromaDB vector store
+data/chroma/
