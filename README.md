@@ -122,6 +122,28 @@ Anomaly Detection      Technique Mapping
 
 ## Prerequisites
 
+
+## Project Screenshots
+
+### Dashboard Overview
+![SOC Dashboard Overview](docs/images/dashboard-overview.webp)
+
+### Machine Learning Anomaly Detection
+![ML Anomaly Detection](docs/images/ml-anomaly-detection.webp)
+
+### Brute Force Detection
+![Brute Force Alert](docs/images/brute-force-alert.png)
+
+### AI-Assisted Investigation
+![AI Investigation Report - Part 1](docs/images/ai-investigation-report-1.png)
+
+![AI Investigation Report - Part 2](docs/images/ai-investigation-report-2.png)
+
+### RAG Knowledge Retrieval
+![RAG Retrieval - Part 1](docs/images/rag-retrieval-1.png)
+
+![RAG Retrieval - Part 2](docs/images/rag-retrieval-2.png)
+
 - Python 3.12
 - Git
 - MongoDB Atlas account (optional when using in-memory storage)
